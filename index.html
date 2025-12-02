@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>English → Plautdietsch Translator (Demo)</title>
+<style>
+  :root{
+    --bg:#f6f8fb; --card:#ffffff; --muted:#6b7280; --accent:#0066cc;
+    --shadow: 0 6px 18px rgba(15,23,42,0.08);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(180deg,var(--bg),#fff);
+    color:#0f172a; padding:28px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .container{max-width:920px; margin:0 auto;}
+  header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+  h1{font-size:18px;margin:0}
+  p.lead{margin:0;color:var(--muted);font-size:13px}
+  .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:var(--shadow);margin-bottom:16px}
+  .row{display:flex;gap:12px}
+  .col{flex:1}
+  textarea{width:100%;min-height:120px;padding:12px;border-radius:8px;border:1px solid #e6e9ef;resize:vertical;font-size:15px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  button{background:var(--accent);color:#fff;border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid #dbeafe}
+  .result{white-space:pre-wrap;font-size:16px;line-height:1.5;padding:8px;border-radius:8px;border:1px dashed #e6e9ef;background:#fbfdff}
+  .muted{color:var(--muted);font-size:13px}
+  .suggestions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .chip{background:#f1f5f9;padding:6px 10px;border-radius:999px;font-size:13px;cursor:pointer;border:1px solid #e6eefc}
+  .history{margin-top:10px;font-size:13px;color:var(--muted)}
+  .small{font-size:13px}
+  .footer{margin-top:16px;color:var(--muted);font-size:13px}
+  @media (max-width:700px){
+    .row{flex-direction:column}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='42' height='42' viewBox='0 0 24 24'><rect rx='6' width='24' height='24' fill='%230066cc'/><text x='50%' y='55%' font-size='11' fill='white' text-anchor='middle' font-family='Arial' font-weight='700'>EN→PL</text></svg>" alt="logo" style="width:42px;height:42px;border-radius:8px;"/>
+      <div>
+        <h1>English → Plautdietsch Translator (demo)</h1>
+        <p class="lead">Phrase dictionary + word-by-word fallback. Replace the dictionary with verified translations.</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <div class="col">
+          <label class="small muted">English input</label>
+          <textarea id="inputText" placeholder="Type an English sentence or phrase...">Hello! How are you?</textarea>
+          <div class="controls">
+            <button id="translateBtn">Translate</button>
+            <button id="clearBtn" class="ghost">Clear</button>
+            <button id="copyBtn" class="ghost">Copy translation</button>
+            <button id="downloadBtn" class="ghost">Download dictionary (JSON)</button>
+          </div>
+
+          <div class="suggestions" id="suggestions" style="margin-top:12px"></div>
+        </div>
+
+        <div class="col" style="min-width:240px">
+          <label class="small muted">Plautdietsch result</label>
+          <div id="result" class="result">Press "Translate" to see output.</div>
+
+          <div class="history" id="history" title="Recent translations">No history yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Dictionary (sample)</strong>
+        <span class="muted small">Edit the `dictionary` object in the JS to add more entries</span>
+      </div>
+      <pre id="dictPreview" style="white-space:pre-wrap;margin-top:8px;background:#fbfdff;padding:12px;border-radius:8px;border:1px solid #eef2ff;max-height:220px;overflow:auto"></pre>
+      <div class="footer">Note: This is a demo dictionary with a few starter phrases/words. Replace with verified translations from native speakers before using in production.</div>
+    </div>
+  </div>
+
+<script>
+/*
+  English -> Plautdietsch translator (client-side demo)
+  - phraseDict: exact phrase translations (lowercased)
+  - wordDict: single-word translations used as fallback
+  - translate() will:
+      1) try exact normalized phrase
+      2) if not found, split into tokens (preserve punctuation), translate each word if available
+      3) return joined result and basic capitalization preservation
+  IMPORTANT: Replace dictionaries with verified translations from native speakers.
+*/
+
+const phraseDict = {
+  // sample phrases (lowercase keys)
+  "hello": "Halo",
+  "hello! how are you?": "Halo! Woat geiht di?",
+  "how are you?": "Woat geiht di?",
+  "thank you": "Dangjå",
+  "thank you very much": "Mulken Dank",
+  "good morning": "Gooten Morgen",
+  "good night": "Goot Nacht",
+  "i love you": "Ik leev di",
+  "what is your name?": "Waase du naam?",
+  "my name is": "Mien Naam is"
+};
+
+const wordDict = {
+  // sample single-word translations (lowercase)
+  "hello": "Halo",
+  "hi": "Halo",
+  "how": "woat",
+  "are": "geiht",
+  "you": "di",
+  "i": "ik",
+  "love": "leev",
+  "name": "Naam",
+  "what": "waat",
+  "is": "is",
+  "my": "mien",
+  "good": "goot",
+  "morning": "Morgen",
+  "night": "Nacht",
+  "thank": "dang",
+  "thanks": "dang",
+  "very": "mulken",
+  "much": "völ",
+  "please": "plieaz",
+  "yes": "jaa",
+  "no": "nei",
+  "and": "unn",
+  "the": "de",
+  "a": "een"
+};
+
+// make a preview of the dictionary on the page
+const dictPreviewEl = document.getElementById('dictPreview');
+function renderDictPreview(){
+  const preview = {
+    phrases: phraseDict,
+    words: wordDict
+  };
+  dictPreviewEl.textContent = JSON.stringify(preview, null, 2);
+}
+renderDictPreview();
+
+// helpers
+function normalizeText(t){
+  return t.trim().replace(/\s+/g,' ').toLowerCase();
+}
+
+// split preserving punctuation tokens
+function tokenizeWithPunct(s){
+  // regex splits words and keeps punctuation as separate tokens
+  // tokens: words with apostrophes, numbers, or punctuation
+  const regex = /[A-Za-zÀ-ÖØ-öø-ÿ0-9']+|[.,!?;:()\-\—]/g;
+  return s.match(regex) || [];
+}
+
+function preserveCapitalization(original, translated){
+  // if original first letter is uppercase -> capitalize translated first letter
+  if(!translated) return translated;
+  const firstAlpha = original.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/);
+  if(!firstAlpha) return translated;
+  const idx = original.indexOf(firstAlpha[0]);
+  if(original[idx] === original[idx].toUpperCase()){
+    return translated.charAt(0).toUpperCase() + translated.slice(1);
+  } else {
+    return translated;
+  }
+}
+
+// main translate function
+function translate(input){
+  const raw = input || "";
+  if(!raw.trim()) return "";
+  const norm = normalizeText(raw);
+
+  // 1) try exact phrase match (normalized)
+  if(phraseDict[norm]){
+    // preserve punctuation/capitalization approx:
+    const candidate = phraseDict[norm];
+    // try to match capitalization of the first alphabetical char in the input
+    return preserveCapitalization(raw, candidate);
+  }
+
+  // 2) fallback word-by-word translation with simple punctuation handling
+  const tokens = tokenizeWithPunct(raw);
+  const translatedTokens = tokens.map(tok => {
+    // punctuation -> return as-is
+    if(/^[\.,!?;:()\-\—]$/.test(tok)) return tok;
+    // detect whitespace/punctuation boundaries by matching original token vs lower
+    const lower = tok.toLowerCase();
+    // strip surrounding apostrophes or quotes from lookup but preserve them
+    const stripped = lower.replace(/^'+|'+$/g, "");
+    if(wordDict[stripped]){
+      const trans = wordDict[stripped];
+      // attempt to preserve capitalization per token
+      return preserveCapitalization(tok, trans);
+    } else {
+      // unknown -> return original token (optionally mark or leave)
+      return tok;
+    }
+  });
+
+  // join tokens with a space except before punctuation
+  let out = "";
+  for(let i=0;i<translatedTokens.length;i++){
+    const t = translatedTokens[i];
+    if(i>0 && !/^[\.,!?;:()\-\—]$/.test(t)) out += " ";
+    out += t;
+  }
+  return out;
+}
+
+// UI wiring
+const inputEl = document.getElementById('inputText');
+const resultEl = document.getElementById('result');
+const translateBtn = document.getElementById('translateBtn');
+const clearBtn = document.getElementById('clearBtn');
+const copyBtn = document.getElementById('copyBtn');
+const suggestionsEl = document.getElementById('suggestions');
+const historyEl = document.getElementById('history');
+const downloadBtn = document.getElementById('downloadBtn');
+
+let history = [];
+
+function makeSuggestionChip(text){
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.textContent = text;
+  b.onclick = () => {
+    inputEl.value = text;
+    doTranslate();
+  };
+  return b;
+}
+
+// create suggestions from phraseDict keys (show a few common ones)
+function renderSuggestions(){
+  suggestionsEl.innerHTML = "";
+  const keys = Object.keys(phraseDict).slice(0,12);
+  keys.forEach(k => {
+    const display = k;
+    suggestionsEl.appendChild(makeSuggestionChip(display));
+  });
+}
+renderSuggestions();
+
+function renderHistory(){
+  if(history.length===0){
+    historyEl.textContent = "No history yet.";
+    return;
+  }
+  historyEl.innerHTML = history.slice(-6).reverse().map(h => {
+    return `<div><strong>${escapeHtml(h.in)}</strong> → <span class="muted">${escapeHtml(h.out)}</span></div>`;
+  }).join("");
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+function doTranslate(){
+  const text = inputEl.value;
+  const out = translate(text);
+  resultEl.textContent = out || "(no translation)";
+  // push history
+  history.push({in: text, out});
+  renderHistory();
+}
+
+// event handlers
+translateBtn.addEventListener('click', doTranslate);
+clearBtn.addEventListener('click', () => {
+  inputEl.value = "";
+  resultEl.textContent = "";
+});
+copyBtn.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(resultEl.textContent);
+    copyBtn.textContent = "Copied ✓";
+    setTimeout(()=>copyBtn.textContent = "Copy translation",1200);
+  } catch (e) {
+    alert("Unable to copy — your browser may block clipboard access.");
+  }
+});
+
+downloadBtn.addEventListener('click', () => {
+  const data = {phrases: phraseDict, words: wordDict};
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'plautdietsch-dictionary.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+
+// quick-translate on Ctrl+Enter
+inputEl.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter' && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    doTranslate();
+  }
+});
+
+// initial sample translation
+doTranslate();
+</script>
+</body>
+</html>
